@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Rock Calculator</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Bebas+Neue&family=Metal+Mania&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0a0a0a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'DM Mono', monospace;
+      overflow: hidden;
+    }
+
+    /* Scanline overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,0,0,0.07) 2px,
+        rgba(0,0,0,0.07) 4px
+      );
+      pointer-events: none;
+      z-index: 100;
+    }
+
+    /* Stage floor radial glow */
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -200px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 900px;
+      height: 500px;
+      background: radial-gradient(ellipse, #ff220022 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── SCENE WRAPPER ── */
+    .scene {
+      position: relative;
+      width: 520px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 60px 20px;
+    }
+
+    /* ── ELECTRIC GUITAR — LEFT ── */
+    .guitar-left {
+      position: absolute;
+      left: -30px;
+      top: 50%;
+      transform: translateY(-50%) rotate(-20deg);
+      width: 110px;
+      filter: drop-shadow(0 0 12px #ff2200aa);
+      z-index: 1;
+    }
+
+    /* ── ELECTRIC GUITAR — RIGHT ── */
+    .guitar-right {
+      position: absolute;
+      right: -30px;
+      top: 50%;
+      transform: translateY(-50%) rotate(20deg) scaleX(-1);
+      width: 110px;
+      filter: drop-shadow(0 0 12px #ff2200aa);
+      z-index: 1;
+    }
+
+    /* ── LIGHTNING BOLTS ── */
+    .bolt {
+      position: absolute;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 64px;
+      color: #ffcc00;
+      opacity: 0.18;
+      pointer-events: none;
+      text-shadow: 0 0 20px #ffcc00;
+      animation: boltflicker 3s infinite;
+    }
+    .bolt-tl { top: 10px; left: 30px; animation-delay: 0s; }
+    .bolt-br { bottom: 10px; right: 30px; animation-delay: 1.5s; }
+    @keyframes boltflicker {
+      0%,90%,100% { opacity: 0.18; }
+      92% { opacity: 0.05; }
+      95% { opacity: 0.25; }
+    }
+
+    /* Music staff lines background */
+    .staff-bg {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    /* ── CALCULATOR OUTER ── */
+    .calc-shell {
+      position: relative;
+      z-index: 2;
+      background: #111;
+      border: 1.5px solid #ff220055;
+      border-radius: 20px;
+      padding: 28px 24px 22px;
+      width: 310px;
+      box-shadow:
+        0 0 0 1px #ff220022,
+        0 0 40px #ff220033,
+        inset 0 0 30px #00000088;
+    }
+
+    /* Scratched metal texture via repeating lines */
+    .calc-shell::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 20px;
+      background: repeating-linear-gradient(
+        80deg,
+        transparent,
+        transparent 6px,
+        rgba(255,255,255,0.015) 6px,
+        rgba(255,255,255,0.015) 7px
+      );
+      pointer-events: none;
+    }
+
+    /* ── HEADER LABEL ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .brand {
+      font-family: 'Metal Mania', cursive;
+      font-size: 14px;
+      letter-spacing: 3px;
+      color: #ff2200;
+      text-shadow: 0 0 10px #ff220088;
+    }
+    .led-row {
+      display: flex;
+      gap: 5px;
+    }
+    .led {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff2200;
+      box-shadow: 0 0 6px #ff2200;
+      animation: ledpulse 1.8s infinite;
+    }
+    .led:nth-child(2) { animation-delay: 0.6s; background: #ffcc00; box-shadow: 0 0 6px #ffcc00; }
+    .led:nth-child(3) { animation-delay: 1.2s; }
+    @keyframes ledpulse {
+      0%,100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* ── DISPLAY ── */
+    .display {
+      background: #050505;
+      border: 1px solid #ff220033;
+      border-radius: 10px;
+      padding: 14px 16px 10px;
+      margin-bottom: 20px;
+      text-align: right;
+      min-height: 78px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      position: relative;
+      overflow: hidden;
+    }
+    /* CRT phosphor bloom */
+    .display::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse at 80% 50%, #ff220008, transparent 70%);
+      pointer-events: none;
+    }
+    .expression {
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: #ff220066;
+      min-height: 16px;
+      display: block;
+      letter-spacing: 1px;
+    }
+    .result {
+      font-family: 'DM Mono', monospace;
+      font-size: 34px;
+      font-weight: 300;
+      color: #ff6644;
+      text-shadow: 0 0 12px #ff220088;
+      line-height: 1;
+      transition: opacity 0.08s;
+    }
+    .result.flash { opacity: 0.15; }
+
+    /* ── BUTTON GRID ── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    button {
+      font-family: 'DM Mono', monospace;
+      font-size: 16px;
+      font-weight: 500;
+      height: 62px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.07s, box-shadow 0.07s;
+      position: relative;
+      letter-spacing: 0.5px;
+    }
+    button:active {
+      transform: scale(0.91) translateY(2px);
+    }
+
+    /* Function buttons — dark steel */
+    .btn-fn {
+      background: #1e1e1e;
+      color: #aaa;
+      border: 1px solid #333;
+      box-shadow: 0 3px 0 #000, inset 0 1px 0 #ffffff11;
+    }
+    .btn-fn:hover { background: #272727; color: #fff; }
+    .btn-fn:active { box-shadow: 0 1px 0 #000; }
+
+    /* Number buttons — brushed dark */
+    .btn-num {
+      background: #191919;
+      color: #e8e8e8;
+      border: 1px solid #2e2e2e;
+      box-shadow: 0 3px 0 #000, inset 0 1px 0 #ffffff0a;
+    }
+    .btn-num:hover { background: #222; color: #fff; }
+    .btn-num:active { box-shadow: 0 1px 0 #000; }
+
+    /* Operator buttons — ember glow */
+    .btn-op {
+      background: #1a0800;
+      color: #ff4422;
+      border: 1px solid #ff220033;
+      box-shadow: 0 3px 0 #000, 0 0 8px #ff220022;
+    }
+    .btn-op:hover { background: #220a00; border-color: #ff220066; box-shadow: 0 3px 0 #000, 0 0 14px #ff220055; }
+    .btn-op.active-op {
+      background: #ff2200;
+      color: #fff;
+      border-color: #ff4422;
+      box-shadow: 0 3px 0 #660000, 0 0 18px #ff220099;
+      text-shadow: 0 0 8px #fff;
+    }
+    .btn-op:active { box-shadow: 0 1px 0 #000; }
+
+    /* Equals — full fire */
+    .btn-eq {
+      background: #ff2200;
+      color: #fff;
+      font-size: 20px;
+      border: 1px solid #ff4422;
+      box-shadow: 0 4px 0 #660000, 0 0 20px #ff220077;
+      text-shadow: 0 0 10px #fff8;
+    }
+    .btn-eq:hover { background: #ff3311; box-shadow: 0 4px 0 #660000, 0 0 28px #ff2200aa; }
+    .btn-eq:active { box-shadow: 0 1px 0 #660000, 0 0 10px #ff220055; }
+
+    .span2 { grid-column: span 2; }
+
+    /* ── BOTTOM BAR ── */
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #ff220022;
+    }
+    .vol-label {
+      font-size: 9px;
+      letter-spacing: 2px;
+      color: #ff220055;
+      font-family: 'Bebas Neue', sans-serif;
+    }
+    /* Tiny equalizer bars */
+    .eq-bars {
+      display: flex;
+      gap: 3px;
+      align-items: flex-end;
+      height: 14px;
+    }
+    .eq-bar {
+      width: 3px;
+      background: #ff2200;
+      border-radius: 1px;
+      animation: eqanim 0.8s infinite alternate;
+      box-shadow: 0 0 4px #ff2200;
+    }
+    .eq-bar:nth-child(1) { height: 6px;  animation-delay: 0s; }
+    .eq-bar:nth-child(2) { height: 12px; animation-delay: 0.1s; }
+    .eq-bar:nth-child(3) { height: 8px;  animation-delay: 0.2s; }
+    .eq-bar:nth-child(4) { height: 14px; animation-delay: 0.05s; }
+    .eq-bar:nth-child(5) { height: 5px;  animation-delay: 0.15s; }
+    .eq-bar:nth-child(6) { height: 10px; animation-delay: 0.25s; }
+    @keyframes eqanim {
+      from { transform: scaleY(0.4); }
+      to   { transform: scaleY(1); }
+    }
+    .serial {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: #ff220033;
+      font-family: 'DM Mono', monospace;
+    }
+  </style>
+</head>
+<body>
+
+<div class="scene">
+  <!-- Lightning bolts -->
+  <span class="bolt bolt-tl">⚡</span>
+  <span class="bolt bolt-br">⚡</span>
+
+  <!-- Staff lines + musical symbols background -->
+  <svg class="staff-bg" viewBox="0 0 520 520" preserveAspectRatio="xMidYMid slice">
+    <!-- Staff lines top -->
+    <g stroke="#ff2200" stroke-width="0.5" opacity="0.12">
+      <line x1="0" y1="55"  x2="520" y2="55"/>
+      <line x1="0" y1="70"  x2="520" y2="70"/>
+      <line x1="0" y1="85"  x2="520" y2="85"/>
+      <line x1="0" y1="100" x2="520" y2="100"/>
+      <line x1="0" y1="115" x2="520" y2="115"/>
+    </g>
+    <!-- Staff lines bottom -->
+    <g stroke="#ff2200" stroke-width="0.5" opacity="0.12">
+      <line x1="0" y1="400" x2="520" y2="400"/>
+      <line x1="0" y1="415" x2="520" y2="415"/>
+      <line x1="0" y1="430" x2="520" y2="430"/>
+      <line x1="0" y1="445" x2="520" y2="445"/>
+      <line x1="0" y1="460" x2="520" y2="460"/>
+    </g>
+    <!-- Treble clef -->
+    <text x="22" y="112" font-size="72" fill="#ff2200" opacity="0.1" font-family="serif">𝄞</text>
+    <!-- Bass clef -->
+    <text x="432" y="455" font-size="60" fill="#ff2200" opacity="0.1" font-family="serif">𝄢</text>
+    <!-- Math symbols -->
+    <text x="460" y="105" font-size="26" fill="#ffcc00" opacity="0.13" font-family="DM Mono,monospace">π</text>
+    <text x="38"  y="420" font-size="24" fill="#ffcc00" opacity="0.13" font-family="DM Mono,monospace">∑</text>
+    <text x="470" y="300" font-size="22" fill="#ffcc00" opacity="0.1"  font-family="DM Mono,monospace">∞</text>
+    <text x="30"  y="290" font-size="22" fill="#ffcc00" opacity="0.1"  font-family="DM Mono,monospace">√</text>
+    <!-- Music notes -->
+    <text x="450" y="200" font-size="28" fill="#ff2200" opacity="0.12" font-family="serif">♩</text>
+    <text x="35"  y="175" font-size="26" fill="#ff2200" opacity="0.12" font-family="serif">♪</text>
+    <text x="455" y="380" font-size="24" fill="#ff2200" opacity="0.1"  font-family="serif">♫</text>
+    <text x="30"  y="360" font-size="24" fill="#ff2200" opacity="0.1"  font-family="serif">♬</text>
+  </svg>
+
+  <!-- ── ELECTRIC GUITAR LEFT (Les Paul silhouette) ── -->
+  <svg class="guitar-left" viewBox="0 0 90 340" xmlns="http://www.w3.org/2000/svg">
+    <!-- Neck -->
+    <rect x="37" y="0" width="16" height="170" rx="4" fill="#1a0d00" stroke="#ff220055" stroke-width="0.8"/>
+    <!-- Frets -->
+    <g stroke="#ff4422" stroke-width="0.8" opacity="0.7">
+      <line x1="37" y1="22"  x2="53" y2="22"/>
+      <line x1="37" y1="40"  x2="53" y2="40"/>
+      <line x1="37" y1="57"  x2="53" y2="57"/>
+      <line x1="37" y1="73"  x2="53" y2="73"/>
+      <line x1="37" y1="88"  x2="53" y2="88"/>
+      <line x1="37" y1="102" x2="53" y2="102"/>
+      <line x1="37" y1="115" x2="53" y2="115"/>
+      <line x1="37" y1="127" x2="53" y2="127"/>
+      <line x1="37" y1="138" x2="53" y2="138"/>
+      <line x1="37" y1="148" x2="53" y2="148"/>
+      <line x1="37" y1="157" x2="53" y2="157"/>
+      <line x1="37" y1="165" x2="53" y2="165"/>
+    </g>
+    <!-- Fret position dots -->
+    <circle cx="45" cy="49"  r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="45" cy="80"  r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="45" cy="108" r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="42" cy="133" r="2" fill="#ff4422" opacity="0.8"/>
+    <circle cx="48" cy="133" r="2" fill="#ff4422" opacity="0.8"/>
+    <!-- Strings -->
+    <line x1="40" y1="0" x2="40" y2="170" stroke="#ff220077" stroke-width="0.5"/>
+    <line x1="43" y1="0" x2="43" y2="170" stroke="#ff220077" stroke-width="0.6"/>
+    <line x1="45" y1="0" x2="45" y2="170" stroke="#ff220077" stroke-width="0.7"/>
+    <line x1="47" y1="0" x2="47" y2="170" stroke="#ff220077" stroke-width="0.8"/>
+    <line x1="49" y1="0" x2="49" y2="170" stroke="#ff220077" stroke-width="0.9"/>
+    <line x1="50" y1="0" x2="50" y2="170" stroke="#ff220077" stroke-width="1.0"/>
+    <!-- Headstock -->
+    <rect x="30" y="0" width="30" height="18" rx="4" fill="#220a00" stroke="#ff220066" stroke-width="0.8"/>
+    <circle cx="35" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="45" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="55" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="35" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <circle cx="45" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <circle cx="55" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <!-- Neck pickup -->
+    <rect x="33" y="168" width="24" height="8" rx="2" fill="#ff220033" stroke="#ff220055" stroke-width="0.5"/>
+    <!-- Les Paul body — lower bout -->
+    <ellipse cx="45" cy="240" rx="38" ry="55" fill="#1a0000" stroke="#ff220066" stroke-width="1"/>
+    <!-- Upper bout cutaway — Les Paul style single cut -->
+    <path d="M7 215 Q7 180 30 175 L53 175 Q65 175 65 200 L65 215 Z" fill="#1a0000" stroke="#ff220055" stroke-width="0.8"/>
+    <!-- Body highlight -->
+    <ellipse cx="38" cy="225" rx="14" ry="22" fill="#ff220008"/>
+    <!-- Bridge pickup -->
+    <rect x="30" y="228" width="30" height="9" rx="2" fill="#ff220044" stroke="#ff2200" stroke-width="0.6"/>
+    <!-- Neck pickup -->
+    <rect x="30" y="210" width="30" height="7" rx="2" fill="#ff220033" stroke="#ff220066" stroke-width="0.5"/>
+    <!-- Bridge + tailpiece -->
+    <rect x="36" y="258" width="18" height="5" rx="1" fill="#ff4422" opacity="0.7"/>
+    <rect x="34" y="264" width="22" height="4" rx="1" fill="#ff2200" opacity="0.6"/>
+    <!-- Strap button -->
+    <circle cx="45" cy="293" r="4" fill="#ff220077" stroke="#ff2200" stroke-width="0.5"/>
+    <!-- Volume/tone knobs -->
+    <circle cx="58" cy="248" r="4" fill="#220000" stroke="#ff4422" stroke-width="0.8"/>
+    <circle cx="64" cy="238" r="4" fill="#220000" stroke="#ff4422" stroke-width="0.8"/>
+    <!-- Sound hole / f-hole hint -->
+    <ellipse cx="28" cy="232" rx="4" ry="10" fill="none" stroke="#ff220066" stroke-width="0.8"/>
+    <!-- Glare streak -->
+    <line x1="20" y1="200" x2="35" y2="270" stroke="#ffffff" stroke-width="0.5" opacity="0.06"/>
+  </svg>
+
+  <!-- ── ELECTRIC GUITAR RIGHT (mirror) ── -->
+  <svg class="guitar-right" viewBox="0 0 90 340" xmlns="http://www.w3.org/2000/svg">
+    <rect x="37" y="0" width="16" height="170" rx="4" fill="#1a0d00" stroke="#ff220055" stroke-width="0.8"/>
+    <g stroke="#ff4422" stroke-width="0.8" opacity="0.7">
+      <line x1="37" y1="22"  x2="53" y2="22"/>
+      <line x1="37" y1="40"  x2="53" y2="40"/>
+      <line x1="37" y1="57"  x2="53" y2="57"/>
+      <line x1="37" y1="73"  x2="53" y2="73"/>
+      <line x1="37" y1="88"  x2="53" y2="88"/>
+      <line x1="37" y1="102" x2="53" y2="102"/>
+      <line x1="37" y1="115" x2="53" y2="115"/>
+      <line x1="37" y1="127" x2="53" y2="127"/>
+      <line x1="37" y1="138" x2="53" y2="138"/>
+      <line x1="37" y1="148" x2="53" y2="148"/>
+      <line x1="37" y1="157" x2="53" y2="157"/>
+      <line x1="37" y1="165" x2="53" y2="165"/>
+    </g>
+    <circle cx="45" cy="49"  r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="45" cy="80"  r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="45" cy="108" r="2.5" fill="#ff4422" opacity="0.9"/>
+    <circle cx="42" cy="133" r="2" fill="#ff4422" opacity="0.8"/>
+    <circle cx="48" cy="133" r="2" fill="#ff4422" opacity="0.8"/>
+    <line x1="40" y1="0" x2="40" y2="170" stroke="#ff220077" stroke-width="0.5"/>
+    <line x1="43" y1="0" x2="43" y2="170" stroke="#ff220077" stroke-width="0.6"/>
+    <line x1="45" y1="0" x2="45" y2="170" stroke="#ff220077" stroke-width="0.7"/>
+    <line x1="47" y1="0" x2="47" y2="170" stroke="#ff220077" stroke-width="0.8"/>
+    <line x1="49" y1="0" x2="49" y2="170" stroke="#ff220077" stroke-width="0.9"/>
+    <line x1="50" y1="0" x2="50" y2="170" stroke="#ff220077" stroke-width="1.0"/>
+    <rect x="30" y="0" width="30" height="18" rx="4" fill="#220a00" stroke="#ff220066" stroke-width="0.8"/>
+    <circle cx="35" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="45" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="55" cy="6"  r="3" fill="#ff2200" opacity="0.9"/>
+    <circle cx="35" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <circle cx="45" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <circle cx="55" cy="13" r="3" fill="#ff4422" opacity="0.8"/>
+    <rect x="33" y="168" width="24" height="8" rx="2" fill="#ff220033" stroke="#ff220055" stroke-width="0.5"/>
+    <ellipse cx="45" cy="240" rx="38" ry="55" fill="#1a0000" stroke="#ff220066" stroke-width="1"/>
+    <path d="M7 215 Q7 180 30 175 L53 175 Q65 175 65 200 L65 215 Z" fill="#1a0000" stroke="#ff220055" stroke-width="0.8"/>
+    <ellipse cx="38" cy="225" rx="14" ry="22" fill="#ff220008"/>
+    <rect x="30" y="228" width="30" height="9" rx="2" fill="#ff220044" stroke="#ff2200" stroke-width="0.6"/>
+    <rect x="30" y="210" width="30" height="7" rx="2" fill="#ff220033" stroke="#ff220066" stroke-width="0.5"/>
+    <rect x="36" y="258" width="18" height="5" rx="1" fill="#ff4422" opacity="0.7"/>
+    <rect x="34" y="264" width="22" height="4" rx="1" fill="#ff2200" opacity="0.6"/>
+    <circle cx="45" cy="293" r="4" fill="#ff220077" stroke="#ff2200" stroke-width="0.5"/>
+    <circle cx="58" cy="248" r="4" fill="#220000" stroke="#ff4422" stroke-width="0.8"/>
+    <circle cx="64" cy="238" r="4" fill="#220000" stroke="#ff4422" stroke-width="0.8"/>
+    <ellipse cx="28" cy="232" rx="4" ry="10" fill="none" stroke="#ff220066" stroke-width="0.8"/>
+    <line x1="20" y1="200" x2="35" y2="270" stroke="#ffffff" stroke-width="0.5" opacity="0.06"/>
+  </svg>
+
+  <!-- ── CALCULATOR ── -->
+  <div class="calc-shell">
+    <div class="header">
+      <span class="brand">Rock·Calc</span>
+      <div class="led-row">
+        <div class="led"></div>
+        <div class="led"></div>
+        <div class="led"></div>
+      </div>
+    </div>
+
+    <div class="display">
+      <span class="expression" id="expr"></span>
+      <span class="result" id="result">0</span>
+    </div>
+
+    <div class="grid">
+      <!-- Row 1 -->
+      <button class="btn-fn" onclick="clearAll()">AC</button>
+      <button class="btn-fn" onclick="toggleSign()">+/−</button>
+      <button class="btn-fn" onclick="percent()">%</button>
+      <button class="btn-op" id="op-/" onclick="setOp('/')">÷</button>
+      <!-- Row 2 -->
+      <button class="btn-num" onclick="appendNum('7')">7</button>
+      <button class="btn-num" onclick="appendNum('8')">8</button>
+      <button class="btn-num" onclick="appendNum('9')">9</button>
+      <button class="btn-op" id="op-*" onclick="setOp('*')">×</button>
+      <!-- Row 3 -->
+      <button class="btn-num" onclick="appendNum('4')">4</button>
+      <button class="btn-num" onclick="appendNum('5')">5</button>
+      <button class="btn-num" onclick="appendNum('6')">6</button>
+      <button class="btn-op" id="op--" onclick="setOp('-')">−</button>
+      <!-- Row 4 -->
+      <button class="btn-num" onclick="appendNum('1')">1</button>
+      <button class="btn-num" onclick="appendNum('2')">2</button>
+      <button class="btn-num" onclick="appendNum('3')">3</button>
+      <button class="btn-op" id="op-+" onclick="setOp('+')">+</button>
+      <!-- Row 5 -->
+      <button class="btn-num span2" onclick="appendNum('0')">0</button>
+      <button class="btn-num" onclick="appendDot()">·</button>
+      <button class="btn-eq" onclick="calculate()">=</button>
+    </div>
+
+    <div class="bottom-bar">
+      <span class="vol-label">VOL ▮▮▮▮▯</span>
+      <div class="eq-bars">
+        <div class="eq-bar"></div>
+        <div class="eq-bar"></div>
+        <div class="eq-bar"></div>
+        <div class="eq-bar"></div>
+        <div class="eq-bar"></div>
+        <div class="eq-bar"></div>
+      </div>
+      <span class="serial">SN-440hz</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  let current = '0';
+  let prev = null;
+  let operator = null;
+  let freshResult = false;
+  let justCalcd = false;
+
+  const resultEl = document.getElementById('result');
+  const exprEl   = document.getElementById('expr');
+
+  function updateDisplay(val) {
+    let str = String(val);
+    let display;
+    if (str === 'Error') { resultEl.textContent = 'Error'; return; }
+    if (str.endsWith('.')) {
+      display = parseFloat(str).toLocaleString('en-US') + '.';
+    } else if (str.includes('.')) {
+      const decimals = str.split('.')[1];
+      display = parseFloat(str).toLocaleString('en-US', {
+        minimumFractionDigits: Math.min(decimals.length, 10),
+        maximumFractionDigits: 10
+      });
+    } else {
+      display = parseFloat(str).toLocaleString('en-US');
+    }
+    resultEl.textContent = display;
+  }
+
+  function appendNum(n) {
+    if (justCalcd || freshResult) {
+      current = n; justCalcd = false; freshResult = false;
+      updateDisplay(current); return;
+    }
+    if (current === '0') current = n;
+    else {
+      if (current.replace('.','').replace('-','').length >= 12) return;
+      current += n;
+    }
+    updateDisplay(current);
+  }
+
+  function appendDot() {
+    if (justCalcd || freshResult) {
+      current = '0.'; justCalcd = false; freshResult = false;
+      updateDisplay(current); return;
+    }
+    if (current.includes('.')) return;
+    current += '.';
+    updateDisplay(current);
+  }
+
+  function clearAll() {
+    current = '0'; prev = null; operator = null;
+    freshResult = false; justCalcd = false;
+    exprEl.textContent = '';
+    updateDisplay(current);
+    clearActiveOp();
+  }
+
+  function toggleSign() {
+    if (current === '0') return;
+    current = String(parseFloat(current) * -1);
+    updateDisplay(current);
+  }
+
+  function percent() {
+    current = String(parseFloat(current) / 100);
+    updateDisplay(current);
+  }
+
+  function setOp(op) {
+    if (operator && !freshResult) calculate(true);
+    prev = parseFloat(current);
+    operator = op;
+    freshResult = true;
+    justCalcd = false;
+    const sym = { '/':'÷', '*':'×', '-':'−', '+':'+' };
+    exprEl.textContent = `${prev} ${sym[op]}`;
+    clearActiveOp();
+    const btn = document.getElementById(`op-${op}`);
+    if (btn) btn.classList.add('active-op');
+  }
+
+  function calculate(silent = false) {
+    if (operator === null || prev === null) return;
+    const a = prev, b = parseFloat(current);
+    const sym = { '/':'÷', '*':'×', '-':'−', '+':'+' };
+    let res;
+    switch (operator) {
+      case '+': res = a + b; break;
+      case '-': res = a - b; break;
+      case '*': res = a * b; break;
+      case '/': res = b !== 0 ? a / b : 'Error'; break;
+    }
+    if (!silent) {
+      exprEl.textContent = `${a} ${sym[operator]} ${b} =`;
+      flash();
+    }
+    current = String(res);
+    updateDisplay(current);
+    if (!silent) { operator = null; prev = null; justCalcd = true; clearActiveOp(); }
+  }
+
+  function flash() {
+    resultEl.classList.add('flash');
+    setTimeout(() => resultEl.classList.remove('flash'), 150);
+  }
+
+  function clearActiveOp() {
+    document.querySelectorAll('.btn-op').forEach(b => b.classList.remove('active-op'));
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key >= '0' && e.key <= '9') appendNum(e.key);
+    else if (e.key === '.') appendDot();
+    else if (e.key === '+') setOp('+');
+    else if (e.key === '-') setOp('-');
+    else if (e.key === '*') setOp('*');
+    else if (e.key === '/') { e.preventDefault(); setOp('/'); }
+    else if (e.key === 'Enter' || e.key === '=') calculate();
+    else if (e.key === 'Escape') clearAll();
+    else if (e.key === '%') percent();
+    else if (e.key === 'Backspace') {
+      if (current.length > 1) current = current.slice(0, -1);
+      else current = '0';
+      updateDisplay(current);
+    }
+  });
+</script>
+</body>
+</html>
